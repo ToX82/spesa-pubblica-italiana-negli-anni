@@ -39,7 +39,8 @@
    'scelta', 'scelta-involucro', 'titolo', 'apertura-testo', 'come-leggere',
    'contesto-ponte', 'fonte-portale', 'fonte-altra', 'fonte-descrizioni',
    'vista-nota', 'vista-altra', 'testata-contesto', 'conti', 'racconto',
-   'tempo', 'tempo-grafico', 'tempo-legenda', 'anno-scelta', 'anno-prec', 'anno-succ'
+   'tempo', 'tempo-grafico', 'tempo-legenda', 'anno-scelta', 'anno-prec', 'anno-succ',
+   'mappa', 'mappa-h', 'mappa-nota', 'mappa-tela', 'mappa-piede'
   ].forEach(function (id) { dom[id] = document.getElementById(id); });
 
   var dati = null;
@@ -622,6 +623,7 @@
     barra(nodo, figli);
     elenco(nodo, figli);
     costruisciConti();
+    costruisciMappa();
   }
 
   function briciole(cat) {
@@ -1142,6 +1144,264 @@
       if (t.dopo) dom.titolo.appendChild(document.createTextNode(' '));
     }
     if (t.dopo) dom.titolo.appendChild(document.createTextNode(t.dopo));
+  }
+
+  /* ── La mappa ──────────────────────────────────────────
+
+     Il colpo d'occhio: tutto il lato in un rettangolo, diviso in aree e
+     voci, ogni riquadro grande quanto il suo importo. È anche una porta:
+     ogni riquadro apre la sua voce nell'albero qui sotto. Quali aree e
+     quali voci lo decide il JSON (lato.mappa, o meta.mappa dove i lati
+     non ci sono): qui c'è solo il disegno.
+     ─────────────────────────────────────────────────────── */
+
+  // Disposizione «squarified» (Bruls, Huizing, van Wijk): riempie il
+  // rettangolo a file e chiude la fila quando un elemento in più ne
+  // peggiorerebbe le proporzioni. I riquadri vengono quasi quadrati, e
+  // due aree quasi quadrate si confrontano a occhio.
+  function squadra(voci, x, y, w, h) {
+    var out = [];
+    var tot = voci.reduce(function (a, v) { return a + Math.max(0, v.importo); }, 0);
+    if (!tot || w <= 0 || h <= 0) return out;
+    var k = (w * h) / tot;
+    var resto = voci.filter(function (v) { return v.importo > 0; })
+      .map(function (v) { return { voce: v, area: v.importo * k }; });
+    var fila = [];
+    function peggiore(f, lato) {
+      var s = 0, mx = 0, mn = Infinity;
+      f.forEach(function (e) {
+        s += e.area; mx = Math.max(mx, e.area); mn = Math.min(mn, e.area);
+      });
+      return Math.max(lato * lato * mx / (s * s), (s * s) / (lato * lato * mn));
+    }
+    function disponi(f) {
+      var s = f.reduce(function (a, e) { return a + e.area; }, 0);
+      if (w >= h) {
+        var cw = s / h, yy = y;
+        f.forEach(function (e) {
+          var eh = e.area / cw;
+          out.push({ voce: e.voce, x: x, y: yy, w: cw, h: eh });
+          yy += eh;
+        });
+        x += cw; w -= cw;
+      } else {
+        var rh = s / w, xx = x;
+        f.forEach(function (e) {
+          var ew = e.area / rh;
+          out.push({ voce: e.voce, x: xx, y: y, w: ew, h: rh });
+          xx += ew;
+        });
+        y += rh; h -= rh;
+      }
+    }
+    while (resto.length) {
+      var lato = Math.min(w, h);
+      if (!fila.length || peggiore(fila.concat([resto[0]]), lato) <= peggiore(fila, lato)) {
+        fila.push(resto.shift());
+      } else {
+        disponi(fila);
+        fila = [];
+      }
+    }
+    if (fila.length) disponi(fila);
+    return out;
+  }
+
+  // Nella mappa la cifra deve stare in un riquadro: «307 mld», non
+  // «306,40 mld €». L'importo esatto è nel suggerimento e nell'albero.
+  function mld(v) {
+    if (v >= 9.95e9) return nf.format(Math.round(v / 1e9)) + ' mld';
+    if (v >= 1e9) return nf1.format(v / 1e9) + ' mld';
+    return nf.format(Math.round(v / 1e6)) + ' mln';
+  }
+
+  function mappaCorrente() {
+    return (lati() ? latoCorrente().mappa : dati.meta.mappa) || null;
+  }
+
+  // Dove si è nell'albero, detto sulla mappa: la voce aperta più
+  // profonda che abbia un riquadro suo; altrimenti l'area che la
+  // contiene; altrimenti il resto calcolato che la comprende.
+  function puntoMappa(m) {
+    var ids = catena().map(function (n) { return n.id; });
+    if (stato.aperta) ids.push(stato.aperta);
+    for (var i = ids.length - 1; i >= 0; i--) {
+      var id = ids[i], g, j, r;
+      for (g = 0; g < m.gruppi.length; g++)
+        for (j = 0; j < m.gruppi[g].riquadri.length; j++) {
+          r = m.gruppi[g].riquadri[j];
+          if (r.vai === id && !r.resto) return { riquadro: r };
+        }
+      for (g = 0; g < m.gruppi.length; g++)
+        if (m.gruppi[g].vai === id) return { gruppo: m.gruppi[g] };
+      for (g = 0; g < m.gruppi.length; g++)
+        for (j = 0; j < m.gruppi[g].riquadri.length; j++) {
+          r = m.gruppi[g].riquadri[j];
+          if (r.vai === id) return { riquadro: r };
+        }
+    }
+    return null;
+  }
+
+  function posiziona(el, r, margine) {
+    el.style.left = (r.x + margine).toFixed(1) + 'px';
+    el.style.top = (r.y + margine).toFixed(1) + 'px';
+    el.style.width = Math.max(0, r.w - 2 * margine).toFixed(1) + 'px';
+    el.style.height = Math.max(0, r.h - 2 * margine).toFixed(1) + 'px';
+  }
+
+  function trabocca(el) {
+    return el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
+  }
+
+  function costruisciMappa() {
+    var m = mappaCorrente();
+    dom.mappa.hidden = !(m && m.gruppi && m.gruppi.length);
+    if (dom.mappa.hidden) return;
+
+    dom['mappa-h'].textContent = m.titolo || '';
+    dom['mappa-nota'].textContent = m.nota || '';
+    dom['mappa-nota'].hidden = !m.nota;
+    dom['mappa-piede'].textContent = 'L’area di ogni riquadro è proporzionale ' +
+      'all’importo, su ' + euroBreve(m.totale) + ' in tutto. Scegli un riquadro ' +
+      'per aprire la voce qui sotto.';
+
+    var tela = dom['mappa-tela'];
+    tela.textContent = '';
+    var W = tela.clientWidth;
+    if (!W) return;
+    var stretto = W < 560;
+    var H = Math.round(W >= 900 ? Math.min(W * 0.5, 620) : stretto ? W * 1.55 : W * 0.72);
+    tela.style.height = H + 'px';
+
+    var punto = puntoMappa(m);
+    var spazio = stretto ? 2 : 3;          // metà dello stacco fra le aree
+    var bordo = stretto ? 3 : 4;           // cornice dell'area attorno alle voci
+    var alta = stretto ? 24 : 28;          // la fascia col nome dell'area
+
+    squadra(m.gruppi, 0, 0, W, H).forEach(function (rg) {
+      var g = rg.voce;
+      var box = document.createElement('div');
+      box.className = 'mappa-gruppo';
+      box.dataset.colore = g.colore || 'blu';
+      if (punto && punto.gruppo === g) box.dataset.qui = 'si';
+      posiziona(box, rg, spazio);
+      tela.appendChild(box);
+
+      var gw = rg.w - 2 * spazio, gh = rg.h - 2 * spazio;
+      var testa = gw >= 80 && gh >= 70 ? alta : 0;
+      var intera = false;
+      if (testa) {
+        box.appendChild(testaGruppo(g, testa));
+        // nella fascia il nome conta più della cifra: se non stanno
+        // insieme, cade la cifra prima che il nome si tronchi
+        var testoG = box.querySelector('.mappa-gruppo-testo');
+        if (trabocca(testoG)) {
+          var c = box.querySelector('.mappa-gruppo-cifra');
+          c.parentNode.removeChild(c);
+        }
+        intera = !trabocca(testoG);
+      }
+
+      // con una voce sola il nome sta già nella fascia, se ci sta intero:
+      // allora il riquadro porta solo la cifra
+      var soloCifra = intera && g.riquadri.length === 1;
+      var cima = testa || bordo;
+      squadra(g.riquadri, bordo, cima, gw - 2 * bordo, gh - cima - bordo)
+        .forEach(function (rr) {
+          box.appendChild(riquadroMappa(rr, m, punto, soloCifra, stretto));
+        });
+      // ora che sono nel documento si misurano: quel che non ci sta si toglie
+      [].forEach.call(box.querySelectorAll('.mappa-voce'), sfoltisci);
+    });
+  }
+
+  function testaGruppo(g, alta) {
+    var el = document.createElement(g.vai ? 'button' : 'span');
+    el.className = 'mappa-gruppo-nome';
+    el.style.height = alta + 'px';
+    var t = document.createElement('span');
+    t.className = 'mappa-gruppo-testo';
+    t.textContent = g.nome;
+    var c = document.createElement('span');
+    c.className = 'mappa-gruppo-cifra';
+    c.textContent = mld(g.importo);
+    el.appendChild(t);
+    el.appendChild(c);
+    if (g.vai) {
+      el.type = 'button';
+      var etichetta = g.nome + ' — ' + euroBreve(g.importo) + ' · apri la voce';
+      el.setAttribute('aria-label', etichetta);
+      el.addEventListener('click', function () { apriVoce(g.vai); });
+      el.addEventListener('mouseenter', function () { mostraTip(el, etichetta); });
+      el.addEventListener('mouseleave', nascondiTip);
+    }
+    return el;
+  }
+
+  function riquadroMappa(rr, m, punto, soloCifra, stretto) {
+    var r = rr.voce;
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'mappa-voce';
+    posiziona(b, rr, 1.5);
+    if (punto && punto.riquadro === r) b.setAttribute('aria-current', 'true');
+
+    // la cifra cresce con il riquadro, ma deve starci in larghezza
+    var w = rr.w - 3, h = rr.h - 3;
+    var fc = Math.max(12, Math.min(stretto ? 30 : 40, Math.sqrt(w * h) / 6, w / 4.4));
+    var fn = Math.max(11, Math.min(stretto ? 15 : 19, fc * 0.55));
+    b.style.setProperty('--cifra', fc.toFixed(1) + 'px');
+    b.style.setProperty('--nome', fn.toFixed(1) + 'px');
+
+    if (!soloCifra) {
+      var nome = document.createElement('span');
+      nome.className = 'mappa-voce-nome';
+      nome.textContent = r.nome;
+      b.appendChild(nome);
+    }
+    var cifra = document.createElement('span');
+    cifra.className = 'mappa-voce-cifra';
+    cifra.textContent = mld(r.importo);
+    b.appendChild(cifra);
+
+    var testo = r.nome + ' — ' + euroBreve(r.importo) + ' · ' +
+      perc(r.importo, m.totale) + ' ' + etichettaTotale() +
+      (r.spiega ? ' · ' + r.spiega : '') + ' · apri il dettaglio';
+    b.setAttribute('aria-label', testo);
+    b.addEventListener('click', function () { apriVoce(r.vai); });
+    b.addEventListener('mouseenter', function () { mostraTip(b, testo); });
+    b.addEventListener('focus', function () { mostraTip(b, testo); });
+    b.addEventListener('mouseleave', nascondiTip);
+    b.addEventListener('blur', nascondiTip);
+    return b;
+  }
+
+  // Prima si stringe, poi cade il nome, poi la cifra: un riquadro muto
+  // resta cliccabile, e il suggerimento dice che cos'è.
+  function sfoltisci(b) {
+    var nome = b.querySelector('.mappa-voce-nome');
+    if (nome && trabocca(b)) {
+      b.dataset.stretta = 'si';
+      b.style.setProperty('--nome', '11px');
+      if (trabocca(b)) b.removeChild(nome);
+    }
+    var cifra = b.querySelector('.mappa-voce-cifra');
+    if (cifra && trabocca(b)) {
+      b.dataset.stretta = 'si';
+      b.style.setProperty('--cifra', '11px');
+      if (trabocca(b)) b.removeChild(cifra);
+    }
+  }
+
+  function apriVoce(id) {
+    if (!vaiA(id)) return;
+    nascondiTip();
+    testataDelLato(); costruisciTab(); sincronizzaTab();
+    spegni(); disegna(); segnaUrl(true);
+    dom.briciole.scrollIntoView({ behavior: ridotto() ? 'auto' : 'smooth', block: 'start' });
+    var pannello = document.getElementById('pannello');
+    if (pannello) pannello.focus({ preventScroll: true });
   }
 
   /* ── Il tempo ──────────────────────────────────────────

@@ -88,6 +88,13 @@ Una decisione per fascia, in ordine di conseguenza:
    cosa serve, chi spende, come si spende. Sulle entrate ce n'è una sola,
    e la barra delle schede sparisce.
 
+Sotto le colonne c'è la **mappa**: tutto il lato dell'anno scelto in un
+rettangolo, diviso in aree (protezione sociale, sanità e istruzione,
+economia e territorio, amministrazione e sicurezza, interessi sul
+debito; sulle entrate imposte dirette, indirette, contributi e il
+resto), ogni riquadro grande quanto il suo importo. Cliccando un
+riquadro si apre quella voce nell'albero.
+
 Poi si apre l'albero, voce per voce. Aprendo una voce il pannello
 risponde a quattro domande in fila, ciascuna con la sua etichetta: che
 cosa sto guardando (nome, importo, quota, spesa per abitante), che cos'è

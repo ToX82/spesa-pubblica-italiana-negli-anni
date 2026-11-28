@@ -390,7 +390,143 @@ button.conto:hover{border-color:var(--grigio-chiaro);border-top-color:var(--acce
 /* mentre arriva l'anno nuovo la pagina resta leggibile ma spenta */
 html[data-caricando]{cursor:progress}
 html[data-caricando] .apertura-cifra,
-html[data-caricando] .esplora{opacity:.5;transition:opacity 120ms ease}
+html[data-caricando] .esplora,
+html[data-caricando] .mappa{opacity:.5;transition:opacity 120ms ease}
+
+/* ── La mappa ───────────────────────────────────────────
+   Il lato intero in un rettangolo: aree e voci, ogni riquadro grande
+   quanto il suo importo, ognuno una porta verso la sua voce. I colori
+   reggono il testo bianco (contrasto ≥ 5:1); l'area è la stessa tinta
+   scurita, così riquadro e cornice restano una famiglia. */
+
+.mappa{
+  padding:clamp(28px,4vw,46px) 0 clamp(20px,3vw,30px);
+  border-bottom:1px solid var(--filo);
+}
+.mappa-testa{margin-bottom:16px}
+@media (min-width:900px){
+  .mappa-testa{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    align-items:end;
+    gap:40px;
+  }
+}
+.mappa-titolo{
+  margin:0;
+  font-weight:700;
+  font-size:clamp(1.35rem,2.6vw,1.8rem);
+  letter-spacing:-.01em;
+}
+.mappa-nota{
+  margin:8px 0 0;
+  max-width:62ch;
+  font-size:.92rem;
+  line-height:1.5;
+  color:var(--inchiostro-70);
+}
+@media (min-width:900px){ .mappa-nota{margin:0} }
+
+.mappa-tela{
+  position:relative;
+  width:100%;
+  max-width:100%;
+  overflow:hidden;
+}
+.mappa-gruppo{
+  position:absolute;
+  background:var(--m-scuro);
+  border-radius:6px;
+}
+.mappa-gruppo[data-colore="blu"]  {--m:#0055b8;--m-scuro:#003a80}
+.mappa-gruppo[data-colore="rosso"]{--m:#c22a42;--m-scuro:#8c1a2d}
+.mappa-gruppo[data-colore="ocra"] {--m:#a35a12;--m-scuro:#6f3d0a}
+.mappa-gruppo[data-colore="verde"]{--m:#0b7561;--m-scuro:#064f41}
+.mappa-gruppo[data-colore="viola"]{--m:#7a4cae;--m-scuro:#55327e}
+.mappa-gruppo[data-qui]{box-shadow:inset 0 0 0 3px #fff}
+
+.mappa-gruppo-nome{
+  position:absolute;
+  top:0;
+  left:0;
+  right:0;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin:0;
+  padding:0 10px;
+  background:none;
+  border:0;
+  font-family:inherit;
+  font-size:.72rem;
+  font-weight:700;
+  letter-spacing:.1em;
+  text-transform:uppercase;
+  text-align:left;
+  white-space:nowrap;
+  overflow:hidden;
+  color:#fff;
+}
+.mappa-gruppo-testo{overflow:hidden;text-overflow:ellipsis}
+@media (max-width:640px){
+  .mappa-gruppo-nome{padding:0 7px;font-size:.66rem;letter-spacing:.05em}
+}
+.mappa-gruppo-cifra{
+  flex:0 0 auto;
+  font-family:var(--mono);
+  font-weight:500;
+  letter-spacing:0;
+  text-transform:none;
+  opacity:.8;
+}
+button.mappa-gruppo-nome{cursor:pointer}
+button.mappa-gruppo-nome:hover .mappa-gruppo-testo{text-decoration:underline}
+.mappa-gruppo-nome:focus-visible{outline:3px solid #fff;outline-offset:-3px}
+
+.mappa-voce{
+  position:absolute;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  margin:0;
+  padding:6px 8px;
+  background:var(--m);
+  border:0;
+  border-radius:4px;
+  overflow:hidden;
+  font-family:inherit;
+  line-height:1.15;
+  text-align:center;
+  color:#fff;
+  cursor:pointer;
+  transition:filter 160ms ease;
+}
+.mappa-voce[data-stretta]{padding:3px 2px}
+.mappa-voce:hover{filter:brightness(1.13)}
+.mappa-voce:focus-visible{outline:3px solid #fff;outline-offset:-5px}
+.mappa-voce[aria-current="true"]{box-shadow:inset 0 0 0 3px #fff}
+.mappa-voce-nome{
+  display:block;
+  max-width:100%;
+  font-size:var(--nome);
+  font-weight:600;
+}
+.mappa-voce-cifra{
+  display:block;
+  margin-top:.12em;
+  font-size:var(--cifra);
+  font-weight:700;
+  font-variant-numeric:lining-nums tabular-nums;
+  letter-spacing:-.01em;
+  white-space:nowrap;
+}
+.mappa-piede{
+  margin:10px 0 0;
+  font-size:.8rem;
+  line-height:1.5;
+  color:var(--grigio);
+}
 
 /* ── Esplorazione ───────────────────────────────────────── */
 

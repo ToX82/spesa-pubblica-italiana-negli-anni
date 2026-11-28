@@ -846,6 +846,157 @@ def spoglia(nodi):
     return nodi
 
 
+# ── la mappa ─────────────────────────────────────────────────
+#
+# Il colpo d'occhio della pagina: ogni lato in pochi blocchi, ogni
+# blocco diviso nelle sue voci, l'area proporzionale all'importo. I
+# riquadri rimandano a un nodo dell'albero (`vai`); quelli che non ne
+# hanno uno proprio sono un resto calcolato, la voce meno i fratelli
+# mostrati, e rimandano alla voce che li contiene. La somma dei
+# riquadri è la somma delle voci di primo livello, al centesimo.
+
+def figlio(nodo, ident):
+    for f in nodo.get('figli') or []:
+        if f['id'] == ident:
+            return f
+    return None
+
+
+def riquadro(nome, importo, vai, spiega='', resto=False):
+    r = {'nome': nome, 'importo': importo, 'vai': vai}
+    if spiega:
+        r['spiega'] = spiega
+    if resto:
+        r['resto'] = True    # rimanda alla voce che lo contiene, non a sé
+    return r
+
+
+def gruppo_mappa(nome, colore, riquadri, vai=None):
+    riquadri = sorted((r for r in riquadri if r['importo'] > 0),
+                      key=lambda r: -r['importo'])
+    g = {'nome': nome, 'colore': colore,
+         'importo': sum(r['importo'] for r in riquadri), 'riquadri': riquadri}
+    if vai:
+        g['vai'] = vai
+    return g
+
+
+# Protezione sociale: i gruppi COFOG che bastano a leggerla, il resto
+# in un riquadro solo. Prima del 2001 i gruppi non ci sono.
+GRUPPI_PROTEZIONE = [
+    ('cosa-10-02', 'Pensioni di vecchiaia'),
+    ('cosa-10-03', 'Pensioni ai superstiti'),
+    ('cosa-10-01', 'Malattia e invalidità'),
+    ('cosa-10-04', 'Famiglia'),
+    ('cosa-10-05', 'Disoccupazione'),
+]
+
+
+def mappa_uscite(cosa, anno):
+    div = {n['id']: n for n in cosa}
+
+    def tutta(ident, nome):
+        n = div.get(ident)
+        return riquadro(nome, n['importo'], ident) if n else None
+
+    gruppi = []
+    prot = div.get('cosa-10')
+    if prot:
+        mostrati = [(figlio(prot, i), nome) for i, nome in GRUPPI_PROTEZIONE]
+        mostrati = [(n, nome) for n, nome in mostrati if n]
+        if mostrati:
+            riq = [riquadro(nome, n['importo'], n['id']) for n, nome in mostrati]
+            resto = prot['importo'] - sum(n['importo'] for n, _ in mostrati)
+            if resto > 0:
+                riq.append(riquadro('Altra protezione sociale', resto, 'cosa-10',
+                                    'esclusione sociale, abitazione e altre '
+                                    'prestazioni non classificate altrove',
+                                    resto=True))
+        else:
+            riq = [riquadro('Protezione sociale', prot['importo'], 'cosa-10')]
+        gruppi.append(gruppo_mappa('Protezione sociale', 'blu', riq, 'cosa-10'))
+
+    gruppi.append(gruppo_mappa('Sanità e istruzione', 'rosso', filter(None, [
+        tutta('cosa-07', 'Sanità'), tutta('cosa-09', 'Istruzione')])))
+
+    gruppi.append(gruppo_mappa('Economia e territorio', 'ocra', filter(None, [
+        tutta('cosa-04', 'Affari economici'),
+        tutta('cosa-05', 'Ambiente'),
+        tutta('cosa-08', 'Cultura e tempo libero'),
+        tutta('cosa-06', 'Abitazioni e territorio')])))
+
+    # Gli interessi stanno nei servizi generali, ma non pagano un servizio:
+    # pagano il debito accumulato. Dove il gruppo 01.7 esiste, si separano.
+    gen = div.get('cosa-01')
+    interessi = figlio(gen, 'cosa-01-07') if gen else None
+    funz = []
+    if gen and interessi:
+        funz.append(riquadro('Amministrazione generale',
+                             gen['importo'] - interessi['importo'], 'cosa-01',
+                             'servizi generali senza gli interessi sul debito',
+                             resto=True))
+    elif gen:
+        funz.append(riquadro('Servizi generali', gen['importo'], 'cosa-01',
+                             'interessi sul debito compresi: prima del %d il '
+                             'dettaglio per gruppo non c’è' % PRIMO_ANNO_GRUPPI))
+    funz += filter(None, [tutta('cosa-03', 'Ordine pubblico'),
+                          tutta('cosa-02', 'Difesa')])
+    gruppi.append(gruppo_mappa('Amministrazione e sicurezza' if interessi
+                               else 'Servizi generali e sicurezza', 'verde', funz))
+
+    if interessi:
+        gruppi.append(gruppo_mappa('Interessi sul debito', 'viola', [
+            riquadro('Interessi sul debito', interessi['importo'], interessi['id'])],
+            interessi['id']))
+
+    nota = ('Le dieci funzioni COFOG raccolte in cinque aree. Gli interessi '
+            'sul debito, che la classificazione mette fra i servizi generali, '
+            'sono separati: non pagano un servizio, ma il debito accumulato.')
+    if not interessi:
+        nota = ('Le dieci funzioni COFOG raccolte in quattro aree. Prima del %d '
+                'l’Italia non trasmette il dettaglio per gruppo: pensioni e '
+                'interessi sul debito restano dentro le loro funzioni.'
+                % PRIMO_ANNO_GRUPPI)
+    return chiudi_mappa('A che cosa è servita la spesa nel %d' % anno, nota,
+                        gruppi, cosa)
+
+
+ENTRATE_COLORI = {'origine-dirette': 'blu', 'origine-indirette': 'verde',
+                  'origine-contributi': 'viola'}
+
+
+def mappa_entrate(origine, anno):
+    gruppi, altre = [], []
+    for n in origine:
+        if n.get('figli'):
+            gruppi.append(gruppo_mappa(n['nome'], ENTRATE_COLORI.get(n['id'], 'rosso'),
+                                       [riquadro(f['nome'], f['importo'], f['id'])
+                                        for f in n['figli']], n['id']))
+        else:
+            altre.append(riquadro(n['nome'], n['importo'], n['id']))
+    if altre:
+        gruppi.append(gruppo_mappa('Altre entrate', 'ocra', altre))
+    return chiudi_mappa(
+        'Da dove sono venute le entrate nel %d' % anno,
+        'Imposte dirette, imposte indirette e contributi sociali con il loro '
+        'dettaglio; le altre entrate sono vendite di servizi, redditi '
+        'patrimoniali e trasferimenti ricevuti.', gruppi, origine)
+
+
+def chiudi_mappa(titolo, nota, gruppi, primo_livello):
+    gruppi = sorted((g for g in gruppi if g['riquadri']), key=lambda g: -g['importo'])
+    totale = sum(g['importo'] for g in gruppi)
+    # Le voci negative non hanno un'area: restano fuori dal confronto. I
+    # dettagli delle entrate sono celle Eurostat arrotondate ciascuna a
+    # centomila euro e possono superare la voce di qualche decimale di
+    # milione: la tolleranza è la stessa di verifica_entrate().
+    atteso = sum(n['importo'] for n in primo_livello if n['importo'] > 0)
+    if abs(totale - atteso) > max(5e5, abs(atteso) * 1e-4):
+        raise SystemExit('La mappa «%s» non chiude: %d invece di %d.'
+                         % (titolo, totale, atteso))
+    return {'titolo': titolo, 'nota': nota, 'totale': totale, 'gruppi': gruppi}
+
+
 # ── impaginazione ────────────────────────────────────────────
 
 FONTE_URL = ('https://ec.europa.eu/eurostat/databrowser/view/gov_10a_exp/'
@@ -948,6 +1099,7 @@ def impagina(anno, alberi, tot, anni, totali, pil, popolazione,
             'La stessa spesa si può leggere in tre modi: per finalità, per livello '
             'di governo che la eroga, per natura economica. Scegli una voce e la '
             'barra si ridisegna su quella, scomponendola nelle sue parti.'),
+        'mappa': mappa_uscite(alberi['cosa'], anno),
     }
     lato_entrate = {
         'id': 'entrate',
@@ -969,6 +1121,7 @@ def impagina(anno, alberi, tot, anni, totali, pil, popolazione,
             'coprono la quasi totalità del gettito. Aprendole si arriva a IRPEF, '
             'IRES, IVA, accise e ai contributi divisi fra datori di lavoro e '
             'lavoratori.'),
+        'mappa': mappa_entrate(alberi['origine'], anno),
     }
 
     sezioni = [
